@@ -5,21 +5,6 @@ on:
     push: { branches: [main] }
 
 jobs:
-    audit:
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v7
-            - uses: oven-sh/setup-bun@v2
-            - run: bun audit --audit-level=high
-
-    check:
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v7
-            - uses: oven-sh/setup-bun@v2
-            - run: bun install --frozen-lockfile
-            - run: bun run lint
-
     ci_workflow_changed:
         if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
         runs-on: ubuntu-latest
@@ -94,9 +79,17 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
-            - uses: oven-sh/setup-bun@v2
-            - run: bun install --frozen-lockfile
-            - run: bun run build
+            - uses: typst-community/setup-typst@v5
+            - uses: astral-sh/setup-uv@v10.4.2
+            - run: uv pip install --target "$RUNNER_TEMP/fonts" rendercv-fonts
+            - run: |
+                  set -o pipefail
+                  mkdir -p dist
+                  typst compile --font-path "$RUNNER_TEMP/fonts" typst/cvng.typ dist/cvng.pdf 2>&1 | tee "$RUNNER_TEMP/typst.log"
+                  if grep -q '^warning:' "$RUNNER_TEMP/typst.log"; then
+                      echo "::error::Typst printed warnings, for example a missing font"
+                      exit 1
+                  fi
             - uses: actions/upload-pages-artifact@v5
               with:
                   path: dist
